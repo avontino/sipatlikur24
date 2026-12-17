@@ -222,11 +222,33 @@ class SiswaController extends Controller
             $kelas = auth()->user()->walikelas_kelas ?: auth()->user()->name;
         }
 
-        $ta = session('tahun_ajaran') ?: DB::table('tahun_ajaran')->where('status', 1)->value('tahun_ajaran');
+        $ta = session('tahun_ajaran');
+        $sem = session('semester');
+
+        if (!$ta || !$sem) {
+            $activeTaObj = DB::table('tahun_ajaran')->where('status', 1)->first();
+            if ($activeTaObj) {
+                if (!$ta) $ta = $activeTaObj->tahun_ajaran;
+                if (!$sem) $sem = $activeTaObj->semester;
+            }
+        }
 
         $query = \App\Models\Siswa::query();
         if ($ta) {
-            $query->where('tahun_ajaran', $ta);
+            $cleanTa = trim(preg_replace('/\s*\(.*\)/', '', $ta));
+            $query->where(function ($q) use ($ta, $cleanTa) {
+                $q->where('tahun_ajaran', $ta)
+                  ->orWhere('tahun_ajaran', 'LIKE', '%' . $cleanTa . '%');
+            });
+        }
+        if ($sem) {
+            $semValues = [$sem];
+            if (strtolower($sem) === 'ganjil' || $sem === '1') {
+                $semValues = array_merge($semValues, ['1', 'Ganjil', 'ganjil', '1 (Ganjil)']);
+            } elseif (strtolower($sem) === 'genap' || $sem === '2') {
+                $semValues = array_merge($semValues, ['2', 'Genap', 'genap', '2 (Genap)']);
+            }
+            $query->whereIn('semester', $semValues);
         }
         if ($kelas) {
             $query->where('kelas', $kelas);
