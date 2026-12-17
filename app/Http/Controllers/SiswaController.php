@@ -6,6 +6,9 @@ use Illuminate\Http\Request;
 use App\Exports\SiswaExport;
 use App\Imports\SiswaImport;
 use Maatwebsite\Excel\Facades\Excel;
+use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Style\Fill;
 use DB;
 use App\Models\Kelas;
 
@@ -219,12 +222,86 @@ class SiswaController extends Controller
             $kelas = auth()->user()->walikelas_kelas ?: auth()->user()->name;
         }
 
-        return Excel::download(new SiswaExport($kelas), 'Siswa.xlsx');
+        $ta = session('tahun_ajaran') ?: DB::table('tahun_ajaran')->where('status', 1)->value('tahun_ajaran');
+
+        $query = \App\Models\Siswa::query();
+        if ($ta) {
+            $query->where('tahun_ajaran', $ta);
+        }
+        if ($kelas) {
+            $query->where('kelas', $kelas);
+        }
+
+        $rows = $query->orderBy('kelas', 'asc')->orderBy('nama', 'asc')->get()->map(function ($item) {
+            return [
+                isset($item->id) ? strval($item->id) : '',
+                isset($item->nis) ? strval($item->nis) : '',
+                isset($item->nama) ? strval($item->nama) : '',
+                isset($item->kelas) ? strval($item->kelas) : '',
+                isset($item->sakit) ? strval($item->sakit) : '0',
+                isset($item->ijin) ? strval($item->ijin) : '0',
+                isset($item->alpha) ? strval($item->alpha) : '0',
+                isset($item->dispen) ? strval($item->dispen) : '0',
+                isset($item->ip) ? strval($item->ip) : '0',
+                isset($item->ib) ? strval($item->ib) : '0',
+                isset($item->ibr) ? strval($item->ibr) : '0',
+                isset($item->ij) ? strval($item->ij) : '0',
+                isset($item->ik) ? strval($item->ik) : '0',
+                isset($item->created_at) ? strval($item->created_at) : '',
+                isset($item->updated_at) ? strval($item->updated_at) : '',
+            ];
+        })->toArray();
+
+        $headers = [
+            'ID', 'NIS', 'Nama', 'Kelas', 'Sakit', 'Ijin', 'Alpha', 'Dispen', 'IP', 'IB', 'IBR', 'IJ', 'IK', 'Created At', 'Updated At'
+        ];
+
+        return $this->streamXlsx($headers, $rows, 'Siswa.xlsx', 'Data_Siswa', 'FFFF00');
     }
 
     public function downloadTemplate()
     {
-        return Excel::download(new \App\Exports\SiswaTemplateExport, 'template_import_siswa.xlsx');
+        $headers = ['NIS', 'Nama', 'Kelas'];
+        $rows = [
+            ['12345', 'Budi Santoso', 'VII-A'],
+            ['12346', 'Ani Wijaya', 'VII-B'],
+        ];
+
+        return $this->streamXlsx($headers, $rows, 'template_import_siswa.xlsx', 'Template_Siswa', 'FFFFCC');
+    }
+
+    private function streamXlsx(array $headers, array $rows, string $filename, string $sheetTitle, string $headerRgb = 'FFFF00')
+    {
+        $spreadsheet = new Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle($sheetTitle);
+
+        $sheet->fromArray($headers, null, 'A1');
+        if (!empty($rows)) {
+            $sheet->fromArray($rows, null, 'A2');
+        }
+
+        $lastCol = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex(count($headers));
+        $sheet->getStyle("A1:{$lastCol}1")->applyFromArray([
+            'font' => ['bold' => true],
+            'alignment' => ['horizontal' => 'center', 'vertical' => 'center'],
+            'fill' => [
+                'fillType' => Fill::FILL_SOLID,
+                'startColor' => ['rgb' => $headerRgb],
+            ],
+        ]);
+
+        for ($c = 1; $c <= count($headers); $c++) {
+            $colLetter = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($c);
+            $sheet->getColumnDimension($colLetter)->setAutoSize(true);
+        }
+
+        $writer = IOFactory::createWriter($spreadsheet, 'Xlsx');
+        return response()->streamDownload(function () use ($writer) {
+            $writer->save('php://output');
+        }, $filename, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ]);
     }
 
  //    public function import() 
