@@ -215,18 +215,22 @@ async function initModels() {
   try {
     el.textContent = 'Memuat model...';
     await Promise.all([
-      faceapi.nets.ssdMobilenetv1.loadFromUri(MODEL_URL),
+      faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
       faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
       faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL),
     ]);
     modelsReady = true;
-    el.textContent = 'Siap';
+    el.textContent = 'Siap (Cepat)';
     el.classList.add('text-success');
   } catch (err) {
     el.textContent = 'Gagal memuat AI';
     el.classList.add('text-danger');
     console.error(err);
   }
+}
+
+function getDetectorOptions(inputSize = 320) {
+  return new faceapi.TinyFaceDetectorOptions({ inputSize: inputSize, scoreThreshold: 0.45 });
 }
 
 async function openWebcamModal(nis, nama, kelas, wa) {
@@ -241,7 +245,10 @@ async function openWebcamModal(nis, nama, kelas, wa) {
   modal.show();
 
   try {
-    enrollStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
+    enrollStream = await navigator.mediaDevices.getUserMedia({
+      video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' },
+      audio: false
+    });
     const video = document.getElementById('enroll-video');
     video.srcObject = enrollStream;
     await video.play();
@@ -271,11 +278,22 @@ document.getElementById('btn-capture-save').addEventListener('click', async func
   const wa = document.getElementById('enroll-wa').value;
 
   btn.disabled = true;
-  feedback.textContent = 'Mendeteksi wajah...';
+  feedback.innerHTML = '<span class="text-primary fw-bold"><i class="fas fa-spinner fa-spin me-1"></i> Memindai wajah, mohon tunggu...</span>';
+
+  // Beri jeda 60ms agar UI browser sempat update sebelum proses AI
+  await new Promise(r => setTimeout(r, 60));
 
   try {
+    const srcW = video.videoWidth || 640;
+    const srcH = video.videoHeight || 480;
+    const maxW = 480;
+    const scale = Math.min(1, maxW / Math.max(srcW, srcH));
+    canvas.width = Math.round(srcW * scale);
+    canvas.height = Math.round(srcH * scale);
+    canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+
     const det = await faceapi
-      .detectSingleFace(video, new faceapi.SsdMobilenetv1Options({ minConfidence: 0.5 }))
+      .detectSingleFace(canvas, getDetectorOptions(320))
       .withFaceLandmarks()
       .withFaceDescriptor();
 
@@ -285,9 +303,6 @@ document.getElementById('btn-capture-save').addEventListener('click', async func
       return;
     }
 
-    canvas.width = video.videoWidth || 640;
-    canvas.height = video.videoHeight || 480;
-    canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
     const photoBase64 = canvas.toDataURL('image/jpeg', 0.8);
 
     const res = await fetch(STORE_URL, {
@@ -348,8 +363,17 @@ document.getElementById('btn-start-bulk').addEventListener('click', async functi
 
     try {
       const img = await faceapi.bufferToImage(file);
+
+      // Kompres ke canvas kecil dulu agar cepat & tidak freeze browser
+      const c = document.createElement('canvas');
+      const maxDim = 480;
+      const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+      c.width = Math.round(img.width * scale);
+      c.height = Math.round(img.height * scale);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+
       const det = await faceapi
-        .detectSingleFace(img, new faceapi.SsdMobilenetv1Options({ minConfidence: 0.5 }))
+        .detectSingleFace(c, getDetectorOptions(320))
         .withFaceLandmarks()
         .withFaceDescriptor();
 
@@ -359,13 +383,6 @@ document.getElementById('btn-start-bulk').addEventListener('click', async functi
         continue;
       }
 
-      // Kompres ke JPG base64 untuk preview
-      const c = document.createElement('canvas');
-      const maxDim = 400;
-      const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
-      c.width = img.width * scale;
-      c.height = img.height * scale;
-      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
       const photoBase64 = c.toDataURL('image/jpeg', 0.8);
 
       const res = await fetch(STORE_URL, {

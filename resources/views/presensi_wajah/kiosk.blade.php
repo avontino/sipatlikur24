@@ -13,7 +13,7 @@
       <div class="col-6 col-lg-3">
         <div class="card border-0 shadow-sm rounded-4">
           <div class="card-body py-3 d-flex align-items-center gap-3">
-            <div class="p-2 rounded-3 bg-primary bg-opacity-10 text-primary"><i class="fas fa-sign-in-alt fa-lg"></i></div>
+            <div class="rounded-3 d-flex align-items-center justify-content-center" style="width: 44px; height: 44px; background: #eff6ff; color: #1d4ed8;"><i class="fas fa-sign-in-alt fa-lg"></i></div>
             <div>
               <div class="small text-muted">Masuk Hari Ini</div>
               <div class="fs-4 fw-bolder text-dark" id="stat-masuk">{{ $stats['total_masuk'] }}</div>
@@ -24,7 +24,7 @@
       <div class="col-6 col-lg-3">
         <div class="card border-0 shadow-sm rounded-4">
           <div class="card-body py-3 d-flex align-items-center gap-3">
-            <div class="p-2 rounded-3 bg-success bg-opacity-10 text-success"><i class="fas fa-check-circle fa-lg"></i></div>
+            <div class="rounded-3 d-flex align-items-center justify-content-center" style="width: 44px; height: 44px; background: #dcfce7; color: #15803d;"><i class="fas fa-check-circle fa-lg"></i></div>
             <div>
               <div class="small text-muted">Tepat Waktu</div>
               <div class="fs-4 fw-bolder text-success" id="stat-tepat">{{ $stats['tepat_waktu'] }}</div>
@@ -35,7 +35,7 @@
       <div class="col-6 col-lg-3">
         <div class="card border-0 shadow-sm rounded-4">
           <div class="card-body py-3 d-flex align-items-center gap-3">
-            <div class="p-2 rounded-3 bg-danger bg-opacity-10 text-danger"><i class="fas fa-clock fa-lg"></i></div>
+            <div class="rounded-3 d-flex align-items-center justify-content-center" style="width: 44px; height: 44px; background: #fee2e2; color: #b91c1c;"><i class="fas fa-clock fa-lg"></i></div>
             <div>
               <div class="small text-muted">Terlambat</div>
               <div class="fs-4 fw-bolder text-danger" id="stat-telat">{{ $stats['terlambat'] }}</div>
@@ -46,7 +46,7 @@
       <div class="col-6 col-lg-3">
         <div class="card border-0 shadow-sm rounded-4">
           <div class="card-body py-3 d-flex align-items-center gap-3">
-            <div class="p-2 rounded-3 bg-info bg-opacity-10 text-info"><i class="fas fa-sign-out-alt fa-lg"></i></div>
+            <div class="rounded-3 d-flex align-items-center justify-content-center" style="width: 44px; height: 44px; background: #e0f2fe; color: #0369a1;"><i class="fas fa-sign-out-alt fa-lg"></i></div>
             <div>
               <div class="small text-muted">Pulang Hari Ini</div>
               <div class="fs-4 fw-bolder text-info" id="stat-pulang">{{ $stats['total_pulang'] }}</div>
@@ -305,36 +305,53 @@ document.addEventListener('DOMContentLoaded', async function() {
     }
   }
 
+  const workCanvas = document.createElement('canvas');
+
   async function runDetection() {
-    if (!stream || isDetecting || video.readyState < 2) return;
+    if (!stream || isDetecting || video.readyState < 2) {
+      if (stream) detectTimer = setTimeout(runDetection, 350);
+      return;
+    }
     isDetecting = true;
 
     try {
       const displaySize = { width: video.clientWidth, height: video.clientHeight };
       faceapi.matchDimensions(overlay, displaySize);
 
+      // Resize ke canvas kecil dulu agar ringan & tidak membuat browser hang
+      const srcW = video.videoWidth || 640;
+      const srcH = video.videoHeight || 480;
+      const maxW = 480;
+      const scale = Math.min(1, maxW / Math.max(srcW, srcH));
+      workCanvas.width = Math.round(srcW * scale);
+      workCanvas.height = Math.round(srcH * scale);
+      workCanvas.getContext('2d').drawImage(video, 0, 0, workCanvas.width, workCanvas.height);
+
       const detections = await faceapi
-        .detectAllFaces(video, new faceapi.SsdMobilenetv1Options({ minConfidence: 0.5 }))
+        .detectAllFaces(workCanvas, new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.45 }))
         .withFaceLandmarks()
         .withFaceDescriptors();
 
-      const resized = faceapi.resizeResults(detections, displaySize);
+      // Skala ulang bounding box dari workCanvas ke ukuran tampilan video
+      const scaleX = displaySize.width / workCanvas.width;
+      const scaleY = displaySize.height / workCanvas.height;
       const ctx = overlay.getContext('2d');
       ctx.clearRect(0, 0, overlay.width, overlay.height);
 
-      resized.forEach(det => {
-        const box = det.detection.box;
+      detections.forEach(det => {
+        const b = det.detection.box;
+        const scaledBox = new faceapi.Box(b.x * scaleX, b.y * scaleY, b.width * scaleX, b.height * scaleY);
         if (!faceMatcher) {
-          new faceapi.draw.DrawBox(box, { label: 'Wajah Terdeteksi', boxColor: '#f59e0b' }).draw(overlay);
+          new faceapi.draw.DrawBox(scaledBox, { label: 'Wajah Terdeteksi', boxColor: '#f59e0b' }).draw(overlay);
           return;
         }
         const match = faceMatcher.findBestMatch(det.descriptor);
         if (match.label === 'unknown') {
-          new faceapi.draw.DrawBox(box, { label: 'Tidak Dikenal', boxColor: '#ef4444' }).draw(overlay);
+          new faceapi.draw.DrawBox(scaledBox, { label: 'Tidak Dikenal', boxColor: '#ef4444' }).draw(overlay);
         } else {
           const meta = studentMeta[match.label] || { nama: match.label, kelas: '' };
           const label = `${meta.nama} (${meta.kelas})`;
-          new faceapi.draw.DrawBox(box, { label: label, boxColor: '#22c55e' }).draw(overlay);
+          new faceapi.draw.DrawBox(scaledBox, { label: label, boxColor: '#22c55e' }).draw(overlay);
           recordAttendance(match.label);
         }
       });
@@ -342,13 +359,16 @@ document.addEventListener('DOMContentLoaded', async function() {
       console.error('Detection error:', err);
     } finally {
       isDetecting = false;
+      if (stream) {
+        detectTimer = setTimeout(runDetection, 350);
+      }
     }
   }
 
   async function startCamera() {
     try {
       stream = await navigator.mediaDevices.getUserMedia({
-        video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' },
+        video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' },
         audio: false
       });
       video.srcObject = stream;
@@ -357,14 +377,14 @@ document.addEventListener('DOMContentLoaded', async function() {
       btnToggle.classList.remove('btn-success');
       btnToggle.classList.add('btn-danger');
       setStatus('Kamera Aktif • Mendeteksi...', 'bg-success');
-      detectTimer = setInterval(runDetection, 550);
+      detectTimer = setTimeout(runDetection, 350);
     } catch (err) {
       alert('Gagal mengakses webcam: ' + err.message + '\nPastikan halaman dibuka lewat HTTPS atau localhost dan izin kamera diaktifkan.');
     }
   }
 
   function stopCamera() {
-    if (detectTimer) clearInterval(detectTimer);
+    if (detectTimer) clearTimeout(detectTimer);
     detectTimer = null;
     if (stream) {
       stream.getTracks().forEach(t => t.stop());
@@ -387,9 +407,9 @@ document.addEventListener('DOMContentLoaded', async function() {
   btnReload.addEventListener('click', loadFaces);
 
   try {
-    setStatus('Memuat AI SSD Mobilenet...', 'bg-warning text-dark');
+    setStatus('Memuat AI Ringan...', 'bg-warning text-dark');
     await Promise.all([
-      faceapi.nets.ssdMobilenetv1.loadFromUri(MODEL_URL),
+      faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
       faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
       faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL),
     ]);
