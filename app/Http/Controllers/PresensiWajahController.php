@@ -490,6 +490,55 @@ class PresensiWajahController extends Controller
     }
 
     /**
+     * Update manual data log Presensi Wajah (oleh Admin / Kesiswaan).
+     */
+    public function updateRekap(Request $request, $id)
+    {
+        $user = auth()->user();
+        if (!$user->hasRole('admin') && !$user->hasRole('kesiswaan')) {
+            abort(403, 'Hanya Admin atau Kesiswaan yang berhak mengubah data presensi.');
+        }
+
+        $log = PresensiSiswaWebcam::findOrFail($id);
+        $jamMasuk = $request->jam_masuk ? (strlen($request->jam_masuk) === 5 ? $request->jam_masuk . ':00' : $request->jam_masuk) : null;
+        $jamPulang = $request->jam_pulang ? (strlen($request->jam_pulang) === 5 ? $request->jam_pulang . ':00' : $request->jam_pulang) : null;
+
+        $statusMasuk = $request->status_masuk ?: null;
+        if ($jamMasuk && !$statusMasuk) {
+            $setting = PresensiWajahSetting::current();
+            $statusMasuk = ($jamMasuk <= $setting->jam_batas_telat) ? 'Tepat Waktu' : 'Terlambat';
+        } elseif (!$jamMasuk) {
+            $statusMasuk = null;
+        }
+
+        $log->update([
+            'jam_masuk'     => $jamMasuk,
+            'status_masuk'  => $statusMasuk,
+            'jam_pulang'    => $jamPulang,
+            'status_pulang' => $jamPulang ? 'Pulang' : null,
+        ]);
+
+        return redirect()->back()->with('sukses', "Data presensi {$log->nama} berhasil diperbarui!");
+    }
+
+    /**
+     * Hapus data log Presensi Wajah (oleh Admin / Kesiswaan).
+     */
+    public function destroyRekap($id)
+    {
+        $user = auth()->user();
+        if (!$user->hasRole('admin') && !$user->hasRole('kesiswaan')) {
+            abort(403, 'Hanya Admin atau Kesiswaan yang berhak menghapus data presensi.');
+        }
+
+        $log = PresensiSiswaWebcam::findOrFail($id);
+        $nama = $log->nama;
+        $log->delete();
+
+        return redirect()->back()->with('sukses', "Data presensi {$nama} berhasil dihapus.");
+    }
+
+    /**
      * Simpan pengaturan Presensi Wajah.
      */
     public function updateSettings(Request $request)

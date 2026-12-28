@@ -77,6 +77,9 @@
                     <th class="text-center">Jam Masuk</th>
                     <th class="text-center">Status Masuk</th>
                     <th class="text-center">Jam Pulang</th>
+                    @if($canEditSettings)
+                    <th class="text-center" style="width: 110px;">Aksi</th>
+                    @endif
                   </tr>
                 </thead>
                 <tbody>
@@ -89,14 +92,31 @@
                     <td class="text-center font-monospace">{{ $l->jam_masuk ? substr($l->jam_masuk, 0, 5) : '-' }}</td>
                     <td class="text-center">
                       @if($l->status_masuk === 'Tepat Waktu')
-                        <span class="badge bg-success">Tepat Waktu</span>
+                        <span class="badge bg-success text-white">Tepat Waktu</span>
                       @elseif($l->status_masuk === 'Terlambat')
-                        <span class="badge bg-danger">Terlambat</span>
+                        <span class="badge bg-danger text-white">Terlambat</span>
                       @else
                         <span class="text-muted">-</span>
                       @endif
                     </td>
                     <td class="text-center font-monospace">{{ $l->jam_pulang ? substr($l->jam_pulang, 0, 5) : '-' }}</td>
+                    @if($canEditSettings)
+                    <td class="text-center">
+                      <div class="btn-group btn-group-sm">
+                        <button type="button" class="btn btn-outline-primary" title="Edit Presensi"
+                          onclick='openEditRekap(@json($l))'>
+                          <i class="fas fa-edit"></i>
+                        </button>
+                        <form action="/presensi-wajah/rekap/{{ $l->id }}" method="POST" class="d-inline" onsubmit="return confirm('Hapus data presensi {{ $l->nama }}?');">
+                          @csrf
+                          @method('DELETE')
+                          <button type="submit" class="btn btn-outline-danger" title="Hapus Presensi">
+                            <i class="fas fa-trash-alt"></i>
+                          </button>
+                        </form>
+                      </div>
+                    </td>
+                    @endif
                   </tr>
                   @endforeach
                 </tbody>
@@ -149,10 +169,66 @@
     </div>
   </div>
 </section>
+
+@if($canEditSettings)
+{{-- MODAL EDIT REKAP PRESENSI WAJAH --}}
+<div class="modal fade" id="modalEditRekap" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content border-0 shadow">
+      <div class="modal-header bg-primary text-white">
+        <h5 class="modal-title fw-bold"><i class="fas fa-edit me-2"></i>Edit Presensi Wajah</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <form id="formEditRekap" method="POST">
+        @csrf
+        @method('PUT')
+        <div class="modal-body p-4">
+          <div class="mb-3">
+            <label class="form-label small fw-bold">Siswa</label>
+            <input type="text" id="er-nama" class="form-control bg-light fw-bold" readonly>
+          </div>
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label small fw-bold">Jam Masuk</label>
+              <input type="time" name="jam_masuk" id="er-jam-masuk" class="form-control">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-bold">Status Masuk</label>
+              <select name="status_masuk" id="er-status-masuk" class="form-select">
+                <option value="">-- Otomatis dari Jam --</option>
+                <option value="Tepat Waktu">Tepat Waktu</option>
+                <option value="Terlambat">Terlambat</option>
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-bold">Jam Pulang</label>
+              <input type="time" name="jam_pulang" id="er-jam-pulang" class="form-control">
+            </div>
+          </div>
+          <div class="form-text small mt-2">Kosongkan jam masuk/pulang jika ingin mengosongkan catatan tersebut.</div>
+        </div>
+        <div class="modal-footer bg-light">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
+          <button type="submit" class="btn btn-primary fw-bold"><i class="fas fa-save me-1"></i> Simpan Perubahan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+@endif
 @endsection
 
 @section('scripts')
 <script>
+function openEditRekap(l) {
+  document.getElementById('formEditRekap').action = '/presensi-wajah/rekap/' + l.id;
+  document.getElementById('er-nama').value = l.nama + ' (' + l.kelas + ' - NIS ' + l.nis + ')';
+  document.getElementById('er-jam-masuk').value = l.jam_masuk ? l.jam_masuk.substring(0, 5) : '';
+  document.getElementById('er-status-masuk').value = l.status_masuk || '';
+  document.getElementById('er-jam-pulang').value = l.jam_pulang ? l.jam_pulang.substring(0, 5) : '';
+  new bootstrap.Modal(document.getElementById('modalEditRekap')).show();
+}
+
 $(document).ready(function() {
   if ($.fn.DataTable) {
     $('#tableRekapWajah').DataTable({

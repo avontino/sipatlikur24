@@ -365,6 +365,8 @@ Route::group(['middleware'=>['auth', 'force.password.change']],function(){
 
 			Route::group(['middleware' => ['role:admin,kesiswaan']], function() {
 				Route::post('/presensi-wajah/settings', 'PresensiWajahController@updateSettings')->name('presensi_wajah.settings.update');
+				Route::put('/presensi-wajah/rekap/{id}', 'PresensiWajahController@updateRekap')->name('presensi_wajah.rekap.update');
+				Route::delete('/presensi-wajah/rekap/{id}', 'PresensiWajahController@destroyRekap')->name('presensi_wajah.rekap.destroy');
 			});
   
 			Route::group(['middleware' => ['role:admin,keuangan']], function() {
