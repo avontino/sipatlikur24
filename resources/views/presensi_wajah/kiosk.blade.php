@@ -316,7 +316,9 @@ document.addEventListener('DOMContentLoaded', async function() {
 
     try {
       const displaySize = { width: video.clientWidth, height: video.clientHeight };
-      faceapi.matchDimensions(overlay, displaySize);
+      if (overlay.width !== displaySize.width || overlay.height !== displaySize.height) {
+        faceapi.matchDimensions(overlay, displaySize);
+      }
 
       // Resize ke canvas kecil dulu agar ringan & tidak membuat browser hang
       const srcW = video.videoWidth || 640;
@@ -328,7 +330,7 @@ document.addEventListener('DOMContentLoaded', async function() {
       workCanvas.getContext('2d').drawImage(video, 0, 0, workCanvas.width, workCanvas.height);
 
       const detections = await faceapi
-        .detectAllFaces(workCanvas, new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.45 }))
+        .detectAllFaces(workCanvas, new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.4 }))
         .withFaceLandmarks()
         .withFaceDescriptors();
 
@@ -340,14 +342,19 @@ document.addEventListener('DOMContentLoaded', async function() {
 
       detections.forEach(det => {
         const b = det.detection.box;
-        const scaledBox = new faceapi.Box(b.x * scaleX, b.y * scaleY, b.width * scaleX, b.height * scaleY);
+        const scaledBox = {
+          x: b.x * scaleX,
+          y: b.y * scaleY,
+          width: b.width * scaleX,
+          height: b.height * scaleY,
+        };
         if (!faceMatcher) {
           new faceapi.draw.DrawBox(scaledBox, { label: 'Wajah Terdeteksi', boxColor: '#f59e0b' }).draw(overlay);
           return;
         }
         const match = faceMatcher.findBestMatch(det.descriptor);
         if (match.label === 'unknown') {
-          new faceapi.draw.DrawBox(scaledBox, { label: 'Tidak Dikenal', boxColor: '#ef4444' }).draw(overlay);
+          new faceapi.draw.DrawBox(scaledBox, { label: `Tidak Dikenal (${match.distance.toFixed(2)})`, boxColor: '#ef4444' }).draw(overlay);
         } else {
           const meta = studentMeta[match.label] || { nama: match.label, kelas: '' };
           const label = `${meta.nama} (${meta.kelas})`;
@@ -355,8 +362,15 @@ document.addEventListener('DOMContentLoaded', async function() {
           recordAttendance(match.label);
         }
       });
+
+      if (detections.length > 0) {
+        setStatus(`Kamera Aktif • ${detections.length} wajah terdeteksi`, 'bg-success');
+      } else {
+        setStatus('Kamera Aktif • Mencari wajah...', 'bg-success');
+      }
     } catch (err) {
       console.error('Detection error:', err);
+      setStatus('Error deteksi: ' + err.message, 'bg-danger');
     } finally {
       isDetecting = false;
       if (stream) {
