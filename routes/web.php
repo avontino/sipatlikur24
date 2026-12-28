@@ -344,6 +344,28 @@ Route::group(['middleware'=>['auth', 'force.password.change']],function(){
 				Route::post('/sdm/cuti', 'SdmController@storeCuti')->name('sdm.cuti.store');
 				Route::delete('/sdm/cuti/{id}', 'SdmController@destroyCuti')->name('sdm.cuti.destroy');
 			});
+
+			// Route Presensi Wajah Siswa (Webcam Pos Satpam - Multi-Face Recognition)
+			Route::group(['middleware' => ['role:admin,satpam,kesiswaan']], function() {
+				Route::get('/presensi-wajah/kiosk', 'PresensiWajahController@kiosk')->name('presensi_wajah.kiosk');
+				Route::get('/presensi-wajah/descriptors', 'PresensiWajahController@descriptors')->name('presensi_wajah.descriptors');
+				Route::post('/presensi-wajah/record', 'PresensiWajahController@record')->name('presensi_wajah.record');
+			});
+
+			Route::group(['middleware' => ['role:admin,kesiswaan,kurikulum,walikelas']], function() {
+				Route::get('/presensi-wajah/daftar', 'PresensiWajahController@daftar')->name('presensi_wajah.daftar');
+				Route::post('/presensi-wajah/faces', 'PresensiWajahController@storeFace')->name('presensi_wajah.faces.store');
+				Route::delete('/presensi-wajah/faces/{id}', 'PresensiWajahController@deleteFace')->name('presensi_wajah.faces.destroy');
+			});
+
+			Route::group(['middleware' => ['role:admin,kesiswaan,kurikulum,kepala,walikelas']], function() {
+				Route::get('/presensi-wajah/rekap', 'PresensiWajahController@rekap')->name('presensi_wajah.rekap');
+				Route::get('/presensi-wajah/rekap/export', 'PresensiWajahController@exportRekap')->name('presensi_wajah.rekap.export');
+			});
+
+			Route::group(['middleware' => ['role:admin,kesiswaan']], function() {
+				Route::post('/presensi-wajah/settings', 'PresensiWajahController@updateSettings')->name('presensi_wajah.settings.update');
+			});
   
 			Route::group(['middleware' => ['role:admin,keuangan']], function() {
 				Route::post('tagihan/import', 'TagihanController@import')->name('tagihan.import');

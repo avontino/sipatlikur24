@@ -1,0 +1,171 @@
+@extends('layouts.master')
+
+@section('content')
+<section class="content pt-2">
+  <div class="container-fluid">
+    @include('presensi_wajah._nav', [
+      'title' => 'Rekap & Pengaturan Presensi Wajah',
+      'subtitle' => 'Riwayat jam masuk/pulang dari kamera Pos Satpam, export Excel, dan pengaturan batas keterlambatan'
+    ])
+
+    {{-- STATISTIK --}}
+    <div class="row g-3 mb-3">
+      <div class="col-6 col-lg-3">
+        <div class="card border-0 shadow-sm rounded-4">
+          <div class="card-body py-3">
+            <div class="small text-muted">Total Masuk</div>
+            <div class="fs-3 fw-bolder text-primary">{{ $stats['total_masuk'] }}</div>
+          </div>
+        </div>
+      </div>
+      <div class="col-6 col-lg-3">
+        <div class="card border-0 shadow-sm rounded-4">
+          <div class="card-body py-3">
+            <div class="small text-muted">Tepat Waktu</div>
+            <div class="fs-3 fw-bolder text-success">{{ $stats['tepat_waktu'] }}</div>
+          </div>
+        </div>
+      </div>
+      <div class="col-6 col-lg-3">
+        <div class="card border-0 shadow-sm rounded-4">
+          <div class="card-body py-3">
+            <div class="small text-muted">Terlambat</div>
+            <div class="fs-3 fw-bolder text-danger">{{ $stats['terlambat'] }}</div>
+          </div>
+        </div>
+      </div>
+      <div class="col-6 col-lg-3">
+        <div class="card border-0 shadow-sm rounded-4">
+          <div class="card-body py-3">
+            <div class="small text-muted">Sudah Pulang</div>
+            <div class="fs-3 fw-bolder text-info">{{ $stats['total_pulang'] }}</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="row g-3">
+      <div class="{{ $canEditSettings ? 'col-lg-8' : 'col-12' }}">
+        <div class="card border-0 shadow-sm rounded-4">
+          <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <form method="GET" action="/presensi-wajah/rekap" class="d-flex flex-wrap align-items-center gap-2">
+              <input type="date" name="tanggal" value="{{ $tanggal }}" class="form-control form-control-sm" onchange="this.form.submit()">
+              <select name="kelas" class="form-select form-select-sm" style="width: 150px;" onchange="this.form.submit()" {{ $isOnlyWali ? 'disabled' : '' }}>
+                @if(!$isOnlyWali)
+                  <option value="all" {{ $selectedKelas === 'all' ? 'selected' : '' }}>Semua Kelas</option>
+                @endif
+                @foreach($kelasOptions as $k)
+                  <option value="{{ $k }}" {{ $selectedKelas === $k ? 'selected' : '' }}>{{ $k }}</option>
+                @endforeach
+              </select>
+              <button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-filter"></i></button>
+            </form>
+            <a href="/presensi-wajah/rekap/export?tanggal={{ $tanggal }}&kelas={{ $selectedKelas }}" class="btn btn-success btn-sm fw-bold">
+              <i class="fas fa-file-excel me-1"></i> Export Excel
+            </a>
+          </div>
+
+          <div class="card-body p-3">
+            <div class="table-responsive">
+              <table id="tableRekapWajah" class="table table-bordered table-striped table-hover align-middle mb-0 w-100">
+                <thead class="table-light">
+                  <tr>
+                    <th class="text-center">No</th>
+                    <th>NIS</th>
+                    <th>Nama Siswa</th>
+                    <th class="text-center">Kelas</th>
+                    <th class="text-center">Jam Masuk</th>
+                    <th class="text-center">Status Masuk</th>
+                    <th class="text-center">Jam Pulang</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @foreach($logs as $i => $l)
+                  <tr>
+                    <td class="text-center">{{ $i + 1 }}</td>
+                    <td class="font-monospace">{{ $l->nis }}</td>
+                    <td class="fw-bold">{{ $l->nama }}</td>
+                    <td class="text-center"><span class="badge bg-secondary">{{ $l->kelas }}</span></td>
+                    <td class="text-center font-monospace">{{ $l->jam_masuk ? substr($l->jam_masuk, 0, 5) : '-' }}</td>
+                    <td class="text-center">
+                      @if($l->status_masuk === 'Tepat Waktu')
+                        <span class="badge bg-success">Tepat Waktu</span>
+                      @elseif($l->status_masuk === 'Terlambat')
+                        <span class="badge bg-danger">Terlambat</span>
+                      @else
+                        <span class="text-muted">-</span>
+                      @endif
+                    </td>
+                    <td class="text-center font-monospace">{{ $l->jam_pulang ? substr($l->jam_pulang, 0, 5) : '-' }}</td>
+                  </tr>
+                  @endforeach
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      @if($canEditSettings)
+      <div class="col-lg-4">
+        <div class="card border-0 shadow-sm rounded-4">
+          <div class="card-header bg-white py-3">
+            <h6 class="fw-bold mb-0"><i class="fas fa-cog text-primary me-2"></i>Pengaturan Kamera & Jam</h6>
+          </div>
+          <div class="card-body">
+            <form action="/presensi-wajah/settings" method="POST">
+              @csrf
+              <div class="mb-3">
+                <label class="form-label small fw-bold">Jam Batas Tepat Waktu</label>
+                <input type="time" name="jam_batas_telat" class="form-control" value="{{ substr($setting->jam_batas_telat, 0, 5) }}" required>
+                <div class="form-text small">Lewat jam ini otomatis tercatat <strong>Terlambat</strong>.</div>
+              </div>
+              <div class="mb-3">
+                <label class="form-label small fw-bold">Jam Mulai Mode Pulang (Otomatis)</label>
+                <input type="time" name="jam_mulai_pulang" class="form-control" value="{{ substr($setting->jam_mulai_pulang, 0, 5) }}" required>
+                <div class="form-text small">Saat mode Otomatis, mulai jam ini tercatat sebagai <strong>Pulang</strong>.</div>
+              </div>
+              <div class="mb-3">
+                <label class="form-label small fw-bold">Sensitivitas Kecocokan Wajah (Threshold)</label>
+                <input type="number" step="0.05" min="0.30" max="0.80" name="threshold" class="form-control" value="{{ $setting->threshold }}" required>
+                <div class="form-text small">Standar: <code>0.50</code>. Makin kecil = makin ketat.</div>
+              </div>
+              <div class="form-check form-switch mb-3">
+                <input class="form-check-input" type="checkbox" name="suara_aktif" id="suara_aktif" {{ $setting->suara_aktif ? 'checked' : '' }}>
+                <label class="form-check-label small fw-bold" for="suara_aktif">Aktifkan Bunyi & Sapaan Suara</label>
+              </div>
+              <div class="alert alert-secondary small py-2 mb-3">
+                <i class="fab fa-whatsapp text-success me-1"></i>
+                Integrasi kirim WA otomatis ke orang tua akan diaktifkan pada tahap berikutnya (kolom database sudah disiapkan).
+              </div>
+              <button type="submit" class="btn btn-primary fw-bold w-100">
+                <i class="fas fa-save me-1"></i> Simpan Pengaturan
+              </button>
+            </form>
+          </div>
+        </div>
+      </div>
+      @endif
+    </div>
+  </div>
+</section>
+@endsection
+
+@section('scripts')
+<script>
+$(document).ready(function() {
+  if ($.fn.DataTable) {
+    $('#tableRekapWajah').DataTable({
+      pageLength: 25,
+      lengthMenu: [[10, 25, 50, -1], [10, 25, 50, "Semua"]],
+      language: {
+        search: "Cari:",
+        lengthMenu: "Tampilkan _MENU_ data",
+        info: "Menampilkan _START_ s/d _END_ dari _TOTAL_ data",
+        paginate: { previous: "Sebelumnya", next: "Berikutnya" }
+      }
+    });
+  }
+});
+</script>
+@endsection

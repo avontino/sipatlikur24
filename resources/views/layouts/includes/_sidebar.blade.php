@@ -217,6 +217,38 @@
 
     {{-- Garjas & Tagihan Siswa (Disembunyikan) --}}
 
+    <!-- CATEGORY: PRESENSI WAJAH (POS SATPAM) -->
+    <li class="nav-header text-uppercase fs-7 text-white-50 px-3 mt-3 mb-1" style="font-size: 11px; letter-spacing: 0.8px; color: #34d399 !important;">Presensi Wajah (Satpam)</li>
+    <li class="nav-item {{ Request::is('presensi-wajah*') ? 'menu-open' : '' }}">
+      <a href="#" class="nav-link {{ Request::is('presensi-wajah*') ? 'active' : '' }}">
+        <i class="nav-icon fas fa-camera text-success"></i>
+        <p>
+          Presensi Wajah
+          <i class="nav-arrow fas fa-angle-left"></i>
+        </p>
+      </a>
+      <ul class="nav nav-treeview ps-2">
+        <li class="nav-item">
+          <a href="/presensi-wajah/kiosk" class="nav-link {{ Request::is('presensi-wajah/kiosk*') ? 'active' : '' }}">
+            <i class="nav-icon fas fa-video text-success"></i>
+            <p>Kamera Pos Satpam</p>
+          </a>
+        </li>
+        <li class="nav-item">
+          <a href="/presensi-wajah/daftar" class="nav-link {{ Request::is('presensi-wajah/daftar*') ? 'active' : '' }}">
+            <i class="nav-icon fas fa-id-badge text-info"></i>
+            <p>Pendaftaran Wajah</p>
+          </a>
+        </li>
+        <li class="nav-item">
+          <a href="/presensi-wajah/rekap" class="nav-link {{ Request::is('presensi-wajah/rekap*') ? 'active' : '' }}">
+            <i class="nav-icon fas fa-clipboard-list text-warning"></i>
+            <p>Rekap & Pengaturan</p>
+          </a>
+        </li>
+      </ul>
+    </li>
+
     <!-- CATEGORY: MANAJEMEN SDM -->
     <li class="nav-header text-uppercase fs-7 text-white-50 px-3 mt-3 mb-1" style="font-size: 11px; letter-spacing: 0.8px; color: #c084fc !important;">Manajemen SDM</li>
     <li class="nav-item {{ Request::is('sdm*') ? 'menu-open' : '' }}">
@@ -732,6 +764,52 @@
             <p>Lihat Kasus</p>
           </a>
         </li>
+      </ul>
+    </li>
+    @endif
+
+    <!-- CATEGORY: PRESENSI WAJAH (SATPAM, KESISWAAN, KURIKULUM, KEPALA, WALIKELAS) -->
+    @php
+      $pwUser = auth()->user();
+      $pwCanKiosk = $pwUser->hasRole('satpam') || $pwUser->hasRole('kesiswaan');
+      $pwCanDaftar = ($pwUser->hasRole('kesiswaan') || $pwUser->hasRole('kurikulum') || $pwUser->hasRole('walikelas') || !empty($pwUser->walikelas_kelas)) && $pwUser->role !== 'siswa';
+      $pwCanRekap = ($pwUser->hasRole('kesiswaan') || $pwUser->hasRole('kurikulum') || $pwUser->hasRole('kepala') || $pwUser->hasRole('walikelas') || !empty($pwUser->walikelas_kelas)) && $pwUser->role !== 'siswa';
+    @endphp
+    @if($pwCanKiosk || $pwCanDaftar || $pwCanRekap)
+    <li class="nav-header text-uppercase fs-7 text-white-50 px-3 mt-3 mb-1" style="font-size: 11px; letter-spacing: 0.8px; color: #34d399 !important;">Presensi Wajah (Satpam)</li>
+    <li class="nav-item {{ Request::is('presensi-wajah*') ? 'menu-open' : '' }}">
+      <a href="#" class="nav-link {{ Request::is('presensi-wajah*') ? 'active' : '' }}">
+        <i class="nav-icon fas fa-camera text-success"></i>
+        <p>
+          Presensi Wajah
+          <i class="nav-arrow fas fa-angle-left"></i>
+        </p>
+      </a>
+      <ul class="nav nav-treeview ps-2">
+        @if($pwCanKiosk)
+        <li class="nav-item">
+          <a href="/presensi-wajah/kiosk" class="nav-link {{ Request::is('presensi-wajah/kiosk*') ? 'active' : '' }}">
+            <i class="nav-icon fas fa-video text-success"></i>
+            <p>Kamera Pos Satpam</p>
+          </a>
+        </li>
+        @endif
+        @if($pwCanDaftar)
+        <li class="nav-item">
+          <a href="/presensi-wajah/daftar" class="nav-link {{ Request::is('presensi-wajah/daftar*') ? 'active' : '' }}">
+            <i class="nav-icon fas fa-id-badge text-info"></i>
+            <p>Pendaftaran Wajah</p>
+          </a>
+        </li>
+        @endif
+        @if($pwCanRekap)
+        <li class="nav-item">
+          <a href="/presensi-wajah/rekap" class="nav-link {{ Request::is('presensi-wajah/rekap*') ? 'active' : '' }}">
+            <i class="nav-icon fas fa-clipboard-list text-warning"></i>
+            <p>Rekap & Pengaturan</p>
+          </a>
+        </li>
+        @endif
       </ul>
     </li>
     @endif
