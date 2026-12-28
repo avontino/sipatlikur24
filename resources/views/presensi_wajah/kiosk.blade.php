@@ -119,11 +119,11 @@
               </div>
               <div class="text-end">
                 @if($log->jam_pulang)
-                  <span class="badge bg-info text-dark">Pulang {{ substr($log->jam_pulang, 0, 5) }}</span>
+                  <span class="badge text-white" style="background: #0284c7;">Pulang {{ substr($log->jam_pulang, 0, 5) }}</span>
                 @elseif($log->status_masuk === 'Terlambat')
-                  <span class="badge bg-danger">Telat {{ substr($log->jam_masuk, 0, 5) }}</span>
+                  <span class="badge bg-danger text-white">Telat {{ substr($log->jam_masuk, 0, 5) }}</span>
                 @else
-                  <span class="badge bg-success">Masuk {{ substr($log->jam_masuk, 0, 5) }}</span>
+                  <span class="badge bg-success text-white">Masuk {{ substr($log->jam_masuk, 0, 5) }}</span>
                 @endif
               </div>
             </div>
@@ -182,10 +182,11 @@ document.addEventListener('DOMContentLoaded', async function() {
   }
 
   function showToastBanner(text, type = 'success') {
-    const cls = type === 'success' ? 'bg-success' : (type === 'warning' ? 'bg-warning text-dark' : 'bg-info text-dark');
+    const cls = type === 'success' ? 'bg-success text-white' : (type === 'warning' ? 'bg-warning text-dark' : 'text-white');
+    const styleBg = type === 'info' ? 'background: #0284c7;' : '';
     const div = document.createElement('div');
     div.className = `badge ${cls} d-block w-100 text-start p-3 mb-2 shadow rounded-3 fs-6`;
-    div.style.whiteSpace = 'normal';
+    div.style.cssText = `white-space: normal; ${styleBg}`;
     div.innerHTML = `<i class="fas fa-check-circle me-2"></i>${text}`;
     alertOverlay.prepend(div);
     setTimeout(() => div.remove(), 3500);
@@ -219,11 +220,11 @@ document.addEventListener('DOMContentLoaded', async function() {
     const empty = document.getElementById('empty-log-placeholder');
     if (empty) empty.remove();
 
-    let badge = `<span class="badge bg-success">Masuk ${data.jam}</span>`;
+    let badge = `<span class="badge bg-success text-white">Masuk ${data.jam}</span>`;
     if (data.status === 'recorded_pulang') {
-      badge = `<span class="badge bg-info text-dark">Pulang ${data.jam}</span>`;
+      badge = `<span class="badge text-white" style="background: #0284c7;">Pulang ${data.jam}</span>`;
     } else if (data.status_label === 'Terlambat') {
-      badge = `<span class="badge bg-danger">Telat ${data.jam}</span>`;
+      badge = `<span class="badge bg-danger text-white">Telat ${data.jam}</span>`;
     }
 
     const row = document.createElement('div');
