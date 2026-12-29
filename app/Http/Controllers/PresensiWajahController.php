@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Helpers\FonnteHelper;
 use App\Models\Kelas;
 use App\Models\PresensiSiswaWebcam;
 use App\Models\PresensiWajahSetting;
@@ -9,6 +10,7 @@ use App\Models\Siswa;
 use App\Models\SiswaFace;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
@@ -539,7 +541,7 @@ class PresensiWajahController extends Controller
     }
 
     /**
-     * Simpan pengaturan Presensi Wajah.
+     * Simpan pengaturan Presensi Wajah & WA Gateway Fonnte.
      */
     public function updateSettings(Request $request)
     {
@@ -552,17 +554,188 @@ class PresensiWajahController extends Controller
             'jam_batas_telat'  => 'required',
             'jam_mulai_pulang' => 'required',
             'threshold'        => 'required|numeric|min:0.30|max:0.80',
+            'wa_delay_min'     => 'nullable|integer|min:2|max:120',
+            'wa_delay_max'     => 'nullable|integer|min:2|max:180',
+            'wa_batch_limit'   => 'nullable|integer|min:1|max:30',
         ]);
 
         $setting = PresensiWajahSetting::current();
-        $setting->update([
+        $delayMin = (int) ($request->wa_delay_min ?? $setting->wa_delay_min ?? 8);
+        $delayMax = max($delayMin, (int) ($request->wa_delay_max ?? $setting->wa_delay_max ?? 15));
+
+        $payload = [
             'jam_batas_telat'  => strlen($request->jam_batas_telat) === 5 ? $request->jam_batas_telat . ':00' : $request->jam_batas_telat,
             'jam_mulai_pulang' => strlen($request->jam_mulai_pulang) === 5 ? $request->jam_mulai_pulang . ':00' : $request->jam_mulai_pulang,
             'threshold'        => (float) $request->threshold,
             'suara_aktif'      => $request->has('suara_aktif'),
-        ]);
+            'wa_enabled'       => $request->has('wa_enabled'),
+            'wa_provider'      => 'fonnte',
+            'wa_delay_min'     => $delayMin,
+            'wa_delay_max'     => $delayMax,
+            'wa_batch_limit'   => (int) ($request->wa_batch_limit ?? $setting->wa_batch_limit ?? 5),
+            'wa_kirim_masuk'   => $request->has('wa_kirim_masuk'),
+            'wa_kirim_pulang'  => $request->has('wa_kirim_pulang'),
+        ];
 
-        return redirect()->back()->with('sukses', 'Pengaturan Presensi Wajah berhasil disimpan!');
+        // Jangan timpa token dengan kosong jika user tidak menggantinya
+        if ($request->filled('wa_api_token')) {
+            $payload['wa_api_token'] = trim((string) $request->wa_api_token);
+        }
+
+        $setting->update($payload);
+
+        return redirect()->back()->with('sukses', 'Pengaturan Presensi Wajah & WA Fonnte berhasil disimpan!');
+    }
+
+    /**
+     * Kirim 1 pesan tes via Fonnte untuk memastikan Token aktif.
+     */
+    public function testWa(Request $request)
+    {
+        $user = auth()->user();
+        if (!$user->hasRole('admin') && !$user->hasRole('kesiswaan')) {
+            abort(403);
+        }
+
+        $request->validate(['test_phone' => 'required|string|min:9|max:20']);
+        $setting = PresensiWajahSetting::current();
+
+        if (empty($setting->wa_api_token)) {
+            return redirect()->back()->with('gagal', 'API Token Fonnte belum disimpan. Isi token lalu klik Simpan Pengaturan terlebih dahulu.');
+        }
+
+        $msg = "Tes notifikasi WA *SIPATLIKUR SMPN 24 Malang* ✅\n"
+            . "Koneksi ke Fonnte berhasil pada " . now('Asia/Jakarta')->format('d/m/Y H:i:s') . " WIB.\n"
+            . "Pesan otomatis presensi wajah siap digunakan.";
+
+        $res = FonnteHelper::send($setting->wa_api_token, $request->test_phone, $msg);
+
+        if ($res['success']) {
+            return redirect()->back()->with('sukses', 'Pesan tes WA berhasil terkirim: ' . $res['message']);
+        }
+        return redirect()->back()->with('gagal', 'Gagal kirim tes WA: ' . $res['message']);
+    }
+
+    /**
+     * Jalankan 1 batch pengiriman antrean WA secara manual dari tombol admin.
+     */
+    public function triggerWaNow()
+    {
+        $user = auth()->user();
+        if (!$user->hasRole('admin') && !$user->hasRole('kesiswaan')) {
+            abort(403);
+        }
+
+        Artisan::call('presensi-wajah:send-wa');
+        $out = trim(Artisan::output());
+
+        return redirect()->back()->with('sukses', $out ?: 'Antrean WA telah diproses.');
+    }
+
+    /**
+     * Update cepat No. WA Orang Tua untuk siswa yang wajahnya sudah terdaftar.
+     */
+    public function updateWaOrtu(Request $request, $nis)
+    {
+        $user = auth()->user();
+        if ($this->isOnlyWaliKelas($user)) {
+            $managedClass = $user->getManagedClass() ?: $user->walikelas_kelas;
+            $siswa = $this->activeSiswaQuery()->where('nis', $nis)->first();
+            if ($siswa && $managedClass && strcasecmp($siswa->kelas, $managedClass) !== 0) {
+                abort(403);
+            }
+        }
+
+        $request->validate(['no_wa_ortu' => 'nullable|string|max:30']);
+        $face = SiswaFace::where('nis', $nis)->first();
+        if (!$face) {
+            return redirect()->back()->with('gagal', "Wajah siswa NIS {$nis} belum terdaftar. Daftarkan wajah dulu sebelum menyimpan nomor WA.");
+        }
+
+        $face->update(['no_wa_ortu' => trim((string) $request->no_wa_ortu) ?: null]);
+        return redirect()->back()->with('sukses', "Nomor WA orang tua untuk NIS {$nis} berhasil diperbarui!");
+    }
+
+    /**
+     * Unduh Template Excel untuk Import Massal No. WA Orang Tua (berdasarkan NIS).
+     */
+    public function templateWa()
+    {
+        $headers = ['NIS', 'Nama Siswa (Referensi)', 'Kelas (Referensi)', 'No WA Ortu'];
+        $rows = $this->activeSiswaQuery()
+            ->orderBy('kelas', 'asc')
+            ->orderBy('nama', 'asc')
+            ->get()
+            ->map(function ($s) {
+                $existing = SiswaFace::where('nis', $s->nis)->value('no_wa_ortu');
+                return [
+                    (string) $s->nis,
+                    $s->nama,
+                    $s->kelas,
+                    $existing ?: '',
+                ];
+            })->toArray();
+
+        $spreadsheet = new Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('No_WA_Ortu');
+        $sheet->fromArray($headers, null, 'A1');
+        if (!empty($rows)) {
+            $sheet->fromArray($rows, null, 'A2');
+        }
+        $sheet->getStyle('A1:D1')->applyFromArray([
+            'font' => ['bold' => true],
+            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'DCFCE7']],
+        ]);
+        foreach (range('A', 'D') as $col) {
+            $sheet->getColumnDimension($col)->setAutoSize(true);
+        }
+
+        $writer = IOFactory::createWriter($spreadsheet, 'Xlsx');
+        return response()->streamDownload(function () use ($writer) {
+            $writer->save('php://output');
+        }, 'Template_No_WA_Ortu_Presensi_Wajah.xlsx', [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ]);
+    }
+
+    /**
+     * Import Massal No. WA Orang Tua ke tabel siswa_faces (cocokkan berdasarkan NIS).
+     */
+    public function importWa(Request $request)
+    {
+        $user = auth()->user();
+        if (!$user->hasRole('admin') && !$user->hasRole('kesiswaan') && !$user->hasRole('kurikulum')) {
+            abort(403);
+        }
+
+        $request->validate(['file_excel' => 'required|file|mimes:xls,xlsx|max:10240']);
+
+        try {
+            $spreadsheet = IOFactory::load($request->file('file_excel')->getRealPath());
+            $rows = $spreadsheet->getActiveSheet()->toArray(null, true, true, false);
+            $updated = 0;
+            $skipped = 0;
+
+            foreach ($rows as $idx => $row) {
+                if ($idx === 0) continue;
+                $nis = trim((string) ($row[0] ?? ''));
+                $waRaw = trim((string) ($row[3] ?? ''));
+                if ($nis === '' || $waRaw === '') continue;
+
+                $face = SiswaFace::where('nis', $nis)->first();
+                if ($face) {
+                    $face->update(['no_wa_ortu' => $waRaw]);
+                    $updated++;
+                } else {
+                    $skipped++;
+                }
+            }
+
+            return redirect()->back()->with('sukses', "Import No. WA Ortu selesai: {$updated} nomor diperbarui, {$skipped} dilewati (wajah siswa belum terdaftar).");
+        } catch (\Throwable $e) {
+            return redirect()->back()->with('gagal', 'Gagal import Excel No. WA Ortu: ' . $e->getMessage());
+        }
     }
 
     /**

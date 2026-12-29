@@ -58,9 +58,17 @@
           </select>
         </form>
 
-        <button type="button" class="btn btn-primary btn-sm fw-bold" data-bs-toggle="modal" data-bs-target="#modalBulkUpload">
-          <i class="fas fa-images me-1"></i> Upload Foto Massal (Nama File = NIS)
-        </button>
+        <div class="d-flex flex-wrap gap-2">
+          <a href="/presensi-wajah/wa-template" class="btn btn-outline-secondary btn-sm fw-bold">
+            <i class="fas fa-download me-1"></i> Template No. WA
+          </a>
+          <button type="button" class="btn btn-outline-success btn-sm fw-bold" data-bs-toggle="modal" data-bs-target="#modalImportWa">
+            <i class="fab fa-whatsapp me-1"></i> Import No. WA Ortu
+          </button>
+          <button type="button" class="btn btn-primary btn-sm fw-bold" data-bs-toggle="modal" data-bs-target="#modalBulkUpload">
+            <i class="fas fa-images me-1"></i> Upload Foto Massal (Nama File = NIS)
+          </button>
+        </div>
       </div>
 
       <div class="card-body p-3">
@@ -102,7 +110,15 @@
                     <span class="badge bg-warning text-dark">Belum</span>
                   @endif
                 </td>
-                <td class="small font-monospace">{{ $face->no_wa_ortu ?? '-' }}</td>
+                <td class="small font-monospace">
+                  {{ $face->no_wa_ortu ?? '-' }}
+                  @if($face)
+                    <button type="button" class="btn btn-link btn-sm p-0 ms-1 text-success" title="Edit No. WA Ortu"
+                      onclick='openEditWaModal(@json($s->nis), @json($s->nama), @json($face->no_wa_ortu ?? ""))'>
+                      <i class="fas fa-edit"></i>
+                    </button>
+                  @endif
+                </td>
                 <td class="text-center">
                   <div class="btn-group btn-group-sm">
                     <button type="button" class="btn btn-primary"
@@ -174,6 +190,58 @@
   </div>
 </div>
 
+{{-- MODAL IMPORT NO WA ORTU --}}
+<div class="modal fade" id="modalImportWa" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content border-0 shadow">
+      <div class="modal-header bg-success text-white">
+        <h5 class="modal-title fw-bold"><i class="fab fa-whatsapp me-2"></i>Import Massal No. WA Orang Tua</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <form action="/presensi-wajah/wa-import" method="POST" enctype="multipart/form-data">
+        @csrf
+        <div class="modal-body p-4">
+          <p class="small text-muted">Unduh <a href="/presensi-wajah/wa-template" class="fw-bold">Template No. WA</a>, isi kolom <strong>No WA Ortu</strong> (contoh <code>081234567890</code>), lalu unggah kembali di sini. Nomor akan otomatis dipasangkan ke siswa yang wajahnya sudah terdaftar.</p>
+          <input type="file" name="file_excel" class="form-control" accept=".xls,.xlsx" required>
+        </div>
+        <div class="modal-footer bg-light">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
+          <button type="submit" class="btn btn-success fw-bold"><i class="fas fa-upload me-1"></i> Mulai Import</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+{{-- MODAL EDIT CEPAT NO WA ORTU --}}
+<div class="modal fade" id="modalEditWa" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content border-0 shadow">
+      <div class="modal-header bg-success text-white">
+        <h5 class="modal-title fw-bold"><i class="fab fa-whatsapp me-2"></i>Edit No. WA Orang Tua</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <form id="formEditWa" method="POST">
+        @csrf
+        <div class="modal-body p-4">
+          <div class="mb-3">
+            <label class="form-label small fw-bold">Siswa</label>
+            <input type="text" id="ew-nama" class="form-control bg-light fw-bold" readonly>
+          </div>
+          <div class="mb-0">
+            <label class="form-label small fw-bold">Nomor WhatsApp Orang Tua</label>
+            <input type="text" name="no_wa_ortu" id="ew-wa" class="form-control" placeholder="081234567890">
+          </div>
+        </div>
+        <div class="modal-footer bg-light">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
+          <button type="submit" class="btn btn-success fw-bold"><i class="fas fa-save me-1"></i> Simpan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
 {{-- MODAL UPLOAD FOTO MASSAL --}}
 <div class="modal fade" id="modalBulkUpload" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-lg">
@@ -231,6 +299,13 @@ async function initModels() {
 
 function getDetectorOptions(inputSize = 320) {
   return new faceapi.TinyFaceDetectorOptions({ inputSize: inputSize, scoreThreshold: 0.45 });
+}
+
+function openEditWaModal(nis, nama, wa) {
+  document.getElementById('formEditWa').action = '/presensi-wajah/wa/' + encodeURIComponent(nis);
+  document.getElementById('ew-nama').value = nama + ' (NIS: ' + nis + ')';
+  document.getElementById('ew-wa').value = wa || '';
+  bootstrap.Modal.getOrCreateInstance(document.getElementById('modalEditWa')).show();
 }
 
 async function openWebcamModal(nis, nama, kelas, wa) {

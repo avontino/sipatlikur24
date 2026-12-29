@@ -77,6 +77,7 @@
                     <th class="text-center">Jam Masuk</th>
                     <th class="text-center">Status Masuk</th>
                     <th class="text-center">Jam Pulang</th>
+                    <th class="text-center">WA</th>
                     @if($canEditSettings)
                     <th class="text-center" style="width: 110px;">Aksi</th>
                     @endif
@@ -84,6 +85,16 @@
                 </thead>
                 <tbody>
                   @foreach($logs as $i => $l)
+                  @php
+                    $waBadge = function($st) {
+                      return match($st) {
+                        'sent'    => '<span class="badge bg-success text-white">Terkirim</span>',
+                        'failed'  => '<span class="badge bg-danger text-white">Gagal</span>',
+                        'skipped' => '<span class="badge bg-secondary text-white">Lewati</span>',
+                        default   => '<span class="badge bg-warning text-dark">Antre</span>',
+                      };
+                    };
+                  @endphp
                   <tr>
                     <td class="text-center">{{ $i + 1 }}</td>
                     <td class="font-monospace">{{ $l->nis }}</td>
@@ -100,6 +111,14 @@
                       @endif
                     </td>
                     <td class="text-center font-monospace">{{ $l->jam_pulang ? substr($l->jam_pulang, 0, 5) : '-' }}</td>
+                    <td class="text-center small">
+                      @if($l->jam_masuk)
+                        <div>M: {!! $waBadge($l->wa_status_masuk) !!}</div>
+                      @endif
+                      @if($l->jam_pulang)
+                        <div class="mt-1">P: {!! $waBadge($l->wa_status_pulang) !!}</div>
+                      @endif
+                    </td>
                     @if($canEditSettings)
                     <td class="text-center">
                       <div class="btn-group btn-group-sm">
@@ -154,14 +173,76 @@
                 <input class="form-check-input" type="checkbox" name="suara_aktif" id="suara_aktif" {{ $setting->suara_aktif ? 'checked' : '' }}>
                 <label class="form-check-label small fw-bold" for="suara_aktif">Aktifkan Bunyi & Sapaan Suara</label>
               </div>
-              <div class="alert alert-secondary small py-2 mb-3">
-                <i class="fab fa-whatsapp text-success me-1"></i>
-                Integrasi kirim WA otomatis ke orang tua akan diaktifkan pada tahap berikutnya (kolom database sudah disiapkan).
+              <hr class="my-3">
+              <h6 class="fw-bold mb-2 text-success"><i class="fab fa-whatsapp me-1"></i> Integrasi WA Fonnte (Anti-Blokir)</h6>
+
+              <div class="form-check form-switch mb-2">
+                <input class="form-check-input" type="checkbox" name="wa_enabled" id="wa_enabled" {{ $setting->wa_enabled ? 'checked' : '' }}>
+                <label class="form-check-label small fw-bold" for="wa_enabled">Aktifkan Pengiriman WA Otomatis</label>
               </div>
+
+              <div class="mb-2">
+                <label class="form-label small fw-bold mb-1">
+                  API Token Fonnte
+                  @if(!empty($setting->wa_api_token))
+                    <span class="badge bg-success text-white ms-1">Tersimpan</span>
+                  @endif
+                </label>
+                <input type="password" name="wa_api_token" class="form-control form-control-sm" placeholder="{{ !empty($setting->wa_api_token) ? 'Biarkan kosong jika tidak diganti' : 'Paste Token dari dashboard Fonnte' }}">
+              </div>
+
+              <div class="d-flex gap-3 mb-2">
+                <div class="form-check">
+                  <input class="form-check-input" type="checkbox" name="wa_kirim_masuk" id="wa_kirim_masuk" {{ ($setting->wa_kirim_masuk ?? true) ? 'checked' : '' }}>
+                  <label class="form-check-label small" for="wa_kirim_masuk">Kirim Masuk</label>
+                </div>
+                <div class="form-check">
+                  <input class="form-check-input" type="checkbox" name="wa_kirim_pulang" id="wa_kirim_pulang" {{ ($setting->wa_kirim_pulang ?? true) ? 'checked' : '' }}>
+                  <label class="form-check-label small" for="wa_kirim_pulang">Kirim Pulang</label>
+                </div>
+              </div>
+
+              <div class="row g-2 mb-3">
+                <div class="col-4">
+                  <label class="form-label small fw-bold mb-1">Jeda Min (dtk)</label>
+                  <input type="number" name="wa_delay_min" min="2" max="120" class="form-control form-control-sm" value="{{ $setting->wa_delay_min ?? 8 }}">
+                </div>
+                <div class="col-4">
+                  <label class="form-label small fw-bold mb-1">Jeda Max (dtk)</label>
+                  <input type="number" name="wa_delay_max" min="2" max="180" class="form-control form-control-sm" value="{{ $setting->wa_delay_max ?? 15 }}">
+                </div>
+                <div class="col-4">
+                  <label class="form-label small fw-bold mb-1">Maks / Batch</label>
+                  <input type="number" name="wa_batch_limit" min="1" max="30" class="form-control form-control-sm" value="{{ $setting->wa_batch_limit ?? 5 }}">
+                </div>
+              </div>
+
               <button type="submit" class="btn btn-primary fw-bold w-100">
                 <i class="fas fa-save me-1"></i> Simpan Pengaturan
               </button>
             </form>
+
+            <hr class="my-3">
+            <form action="/presensi-wajah/wa-test" method="POST" class="mb-2">
+              @csrf
+              <label class="form-label small fw-bold mb-1">Tes Kirim WA (Pastikan Token Aktif)</label>
+              <div class="input-group input-group-sm">
+                <input type="text" name="test_phone" class="form-control" placeholder="081234567890" required>
+                <button type="submit" class="btn btn-success fw-bold"><i class="fab fa-whatsapp me-1"></i> Tes</button>
+              </div>
+            </form>
+
+            <form action="/presensi-wajah/wa-send-now" method="POST" class="mb-2">
+              @csrf
+              <button type="submit" class="btn btn-outline-success btn-sm w-100 fw-bold">
+                <i class="fas fa-paper-plane me-1"></i> Proses Antrean WA Sekarang
+              </button>
+            </form>
+
+            <div class="bg-light border rounded p-2 mt-2" style="font-size: 11px;">
+              <strong>Cron Job cPanel (tiap 1 menit):</strong>
+              <code class="d-block mt-1 text-break">* * * * * cd {{ base_path() }} && php artisan presensi-wajah:send-wa >> /dev/null 2>&1</code>
+            </div>
           </div>
         </div>
       </div>

@@ -356,6 +356,9 @@ Route::group(['middleware'=>['auth', 'force.password.change']],function(){
 				Route::get('/presensi-wajah/daftar', 'PresensiWajahController@daftar')->name('presensi_wajah.daftar');
 				Route::post('/presensi-wajah/faces', 'PresensiWajahController@storeFace')->name('presensi_wajah.faces.store');
 				Route::delete('/presensi-wajah/faces/{id}', 'PresensiWajahController@deleteFace')->name('presensi_wajah.faces.destroy');
+				Route::post('/presensi-wajah/wa/{nis}', 'PresensiWajahController@updateWaOrtu')->name('presensi_wajah.wa.update');
+				Route::get('/presensi-wajah/wa-template', 'PresensiWajahController@templateWa')->name('presensi_wajah.wa.template');
+				Route::post('/presensi-wajah/wa-import', 'PresensiWajahController@importWa')->name('presensi_wajah.wa.import');
 			});
 
 			Route::group(['middleware' => ['role:admin,kesiswaan,kurikulum,kepala,walikelas']], function() {
@@ -365,6 +368,8 @@ Route::group(['middleware'=>['auth', 'force.password.change']],function(){
 
 			Route::group(['middleware' => ['role:admin,kesiswaan']], function() {
 				Route::post('/presensi-wajah/settings', 'PresensiWajahController@updateSettings')->name('presensi_wajah.settings.update');
+				Route::post('/presensi-wajah/wa-test', 'PresensiWajahController@testWa')->name('presensi_wajah.wa.test');
+				Route::post('/presensi-wajah/wa-send-now', 'PresensiWajahController@triggerWaNow')->name('presensi_wajah.wa.send_now');
 				Route::put('/presensi-wajah/rekap/{id}', 'PresensiWajahController@updateRekap')->name('presensi_wajah.rekap.update');
 				Route::delete('/presensi-wajah/rekap/{id}', 'PresensiWajahController@destroyRekap')->name('presensi_wajah.rekap.destroy');
 			});
